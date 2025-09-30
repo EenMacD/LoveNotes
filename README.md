@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 # Love Notes - Gift Card Barcode System MVP
 
 A modern gift card system with barcode scanning, Canva-like card designer, and secure minting process built with Vue.js, Go, and Google Cloud.
@@ -434,7 +433,3 @@ This project is licensed under the MIT License - see the LICENSE file for detail
 
 **Made with ❤️ for creating beautiful moments**
 
-=======
-# LoveNotes
-This app will be the future
->>>>>>> a598be3f9beaa466a13904e0a1bb402612417365
