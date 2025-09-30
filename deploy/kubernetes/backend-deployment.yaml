@@ -1,0 +1,112 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: love-notes-backend
+  namespace: love-notes
+  labels:
+    app: love-notes-backend
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: love-notes-backend
+  template:
+    metadata:
+      labels:
+        app: love-notes-backend
+    spec:
+      containers:
+      - name: backend
+        image: love-notes/backend:latest
+        ports:
+        - containerPort: 8080
+        env:
+        - name: PORT
+          valueFrom:
+            configMapKeyRef:
+              name: love-notes-config
+              key: PORT
+        - name: ENVIRONMENT
+          valueFrom:
+            configMapKeyRef:
+              name: love-notes-config
+              key: ENVIRONMENT
+        - name: GOOGLE_CLOUD_PROJECT
+          valueFrom:
+            secretKeyRef:
+              name: love-notes-secrets
+              key: google-cloud-project
+        - name: GCS_BUCKET_NAME
+          valueFrom:
+            secretKeyRef:
+              name: love-notes-secrets
+              key: gcs-bucket-name
+        - name: JWT_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: love-notes-secrets
+              key: jwt-secret
+        - name: GOOGLE_APPLICATION_CREDENTIALS
+          value: /var/secrets/google/key.json
+        - name: AUTO_CLEANUP_ENABLED
+          valueFrom:
+            configMapKeyRef:
+              name: love-notes-config
+              key: AUTO_CLEANUP_ENABLED
+        - name: CLEANUP_INTERVAL
+          valueFrom:
+            configMapKeyRef:
+              name: love-notes-config
+              key: CLEANUP_INTERVAL
+        volumeMounts:
+        - name: google-cloud-key
+          mountPath: /var/secrets/google
+          readOnly: true
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "250m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+      volumes:
+      - name: google-cloud-key
+        secret:
+          secretName: google-cloud-key
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: love-notes-backend-service
+  namespace: love-notes
+  labels:
+    app: love-notes-backend
+spec:
+  selector:
+    app: love-notes-backend
+  ports:
+  - protocol: TCP
+    port: 8080
+    targetPort: 8080
+  type: ClusterIP
+
+
+
+

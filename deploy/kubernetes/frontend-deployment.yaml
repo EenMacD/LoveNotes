@@ -1,0 +1,72 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: love-notes-frontend
+  namespace: love-notes
+  labels:
+    app: love-notes-frontend
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: love-notes-frontend
+  template:
+    metadata:
+      labels:
+        app: love-notes-frontend
+    spec:
+      containers:
+      - name: frontend
+        image: love-notes/frontend:latest
+        ports:
+        - containerPort: 3000
+        env:
+        - name: VITE_API_BASE_URL
+          valueFrom:
+            configMapKeyRef:
+              name: love-notes-config
+              key: VITE_API_BASE_URL
+        resources:
+          requests:
+            memory: "128Mi"
+            cpu: "100m"
+          limits:
+            memory: "256Mi"
+            cpu: "200m"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 3000
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 3000
+          initialDelaySeconds: 5
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: love-notes-frontend-service
+  namespace: love-notes
+  labels:
+    app: love-notes-frontend
+spec:
+  selector:
+    app: love-notes-frontend
+  ports:
+  - protocol: TCP
+    port: 3000
+    targetPort: 3000
+  type: ClusterIP
+
+
+
+

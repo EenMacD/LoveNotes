@@ -1,0 +1,45 @@
+FROM golang:1.21-alpine AS builder
+
+# Install air for hot reloading (using older version compatible with Go 1.21)
+RUN go install github.com/cosmtrek/air@v1.40.4
+
+# Set working directory
+WORKDIR /app
+
+# Copy go mod files
+COPY go.mod go.sum ./
+
+# Download dependencies
+RUN go mod download
+
+# Copy source code
+COPY . .
+
+# Build the application
+RUN go build -o main .
+
+# Development stage
+FROM golang:1.21-alpine
+
+# Install air and curl for health checks (using older version compatible with Go 1.21)
+RUN go install github.com/cosmtrek/air@v1.40.4 && \
+    apk add --no-cache curl
+
+# Set working directory
+WORKDIR /app
+
+# Copy go mod files
+COPY go.mod go.sum ./
+
+# Download dependencies
+RUN go mod download
+
+# Copy air configuration
+COPY .air.toml ./
+
+# Expose port
+EXPOSE 8080
+
+# Start with air for hot reloading
+CMD ["air", "-c", ".air.toml"]
+

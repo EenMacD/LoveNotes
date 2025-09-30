@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: love-notes-config
+  namespace: love-notes
+data:
+  # Application configuration
+  PORT: "8080"
+  ENVIRONMENT: "production"
+  AUTO_CLEANUP_ENABLED: "true"
+  CLEANUP_INTERVAL: "24"
+  
+  # Card configuration
+  CARD_EXPIRY_DAYS: "30"
+  MAX_DOWNLOADS_PER_CARD: "1"
+  MAX_FILE_SIZE: "10485760"  # 10MB
+  
+  # Frontend configuration
+  VITE_API_BASE_URL: "https://api.love-notes.app"
+
+
+
+
