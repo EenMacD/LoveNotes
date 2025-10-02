@@ -1,13 +1,13 @@
 import axios from 'axios'
 
 // Prefer Vite proxy in development so mobile devices on LAN work without IPs.
-// In production builds, use VITE_API_BASE_URL or fall back to current host on :8082.
+// In production builds, use VITE_API_BASE_URL or fall back to current host on :8081.
 const isDev = import.meta.env.DEV
 const API_ORIGIN = isDev
   ? ''
   : (import.meta.env.VITE_API_BASE_URL || (typeof window !== 'undefined'
-      ? window.location.origin.replace(/:\\d+$/, ':8082')
-      : 'http://localhost:8082'))
+      ? window.location.origin.replace(/:\\d+$/, ':8081')
+      : 'http://localhost:8081'))
 
 const baseURL = isDev ? '/api' : `${API_ORIGIN}/api`
 
@@ -98,5 +98,3 @@ export const cardAPI = {
 }
 
 export { api }
-
-

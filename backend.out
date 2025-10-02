@@ -1,0 +1,46 @@
+[GIN-debug] [WARNING] Running in "debug" mode. Switch to "release" mode in production.
+ - using env:	export GIN_MODE=release
+ - using code:	gin.SetMode(gin.ReleaseMode)
+
+[GIN-debug] GET    /health                   --> main.main.func1 (4 handlers)
+[GIN-debug] GET    /api/barcode/validate/:code --> love-notes-backend/internal/handlers.(*BarcodeHandler).ValidateBarcode-fm (6 handlers)
+[GIN-debug] POST   /api/barcode/mark-used/:code --> love-notes-backend/internal/handlers.(*BarcodeHandler).MarkBarcodeUsed-fm (6 handlers)
+[GIN-debug] POST   /api/barcode/generate     --> love-notes-backend/internal/handlers.(*BarcodeHandler).GenerateBarcode-fm (7 handlers)
+[GIN-debug] GET    /api/barcode/qr/:code     --> love-notes-backend/internal/handlers.(*BarcodeHandler).GenerateQRCode-fm (6 handlers)
+[GIN-debug] POST   /api/barcode/generate-with-qr --> love-notes-backend/internal/handlers.(*BarcodeHandler).GenerateQRCodeWithBarcode-fm (6 handlers)
+[GIN-debug] GET    /api/barcode/display/:code --> love-notes-backend/internal/handlers.(*BarcodeHandler).DisplayQRCode-fm (6 handlers)
+[GIN-debug] POST   /api/design               --> love-notes-backend/internal/handlers.(*DesignHandler).CreateDesign-fm (6 handlers)
+[GIN-debug] GET    /api/design/:id           --> love-notes-backend/internal/handlers.(*DesignHandler).GetDesign-fm (6 handlers)
+[GIN-debug] PUT    /api/design/:id           --> love-notes-backend/internal/handlers.(*DesignHandler).UpdateDesign-fm (6 handlers)
+[GIN-debug] DELETE /api/design/:id           --> love-notes-backend/internal/handlers.(*DesignHandler).DeleteDesign-fm (6 handlers)
+[GIN-debug] POST   /api/media/upload         --> love-notes-backend/internal/handlers.(*MediaHandler).UploadMedia-fm (6 handlers)
+[GIN-debug] GET    /api/media/:id            --> love-notes-backend/internal/handlers.(*MediaHandler).GetMedia-fm (6 handlers)
+[GIN-debug] DELETE /api/media/:id            --> love-notes-backend/internal/handlers.(*MediaHandler).DeleteMedia-fm (6 handlers)
+[GIN-debug] POST   /api/mint/:designId       --> love-notes-backend/internal/handlers.(*MintHandler).MintCard-fm (6 handlers)
+[GIN-debug] GET    /api/mint/preview/:designId --> love-notes-backend/internal/handlers.(*MintHandler).GetPreview-fm (6 handlers)
+[GIN-debug] GET    /api/card/:barcode        --> love-notes-backend/internal/handlers.(*CardHandler).GetCard-fm (6 handlers)
+[GIN-debug] POST   /api/card/:barcode/download --> love-notes-backend/internal/handlers.(*CardHandler).DownloadCard-fm (6 handlers)
+[GIN-debug] GET    /api/card/:barcode/download-status --> love-notes-backend/internal/handlers.(*CardHandler).GetDownloadStatus-fm (6 handlers)
+[GIN-debug] POST   /api/admin/cleanup        --> main.main.func2 (7 handlers)
+[GIN-debug] GET    /api/admin/stats          --> main.main.GetStats.func8 (7 handlers)
+2025/10/01 23:50:14 Lifecycle scheduler started
+2025/10/01 23:50:14 Starting server on port 8082
+2025/10/01 23:50:14 Starting lifecycle cleanup...
+2025/10/01 23:50:14 Cleaning up expired cards...
+2025/10/01 23:50:15 No expired cards found
+2025/10/01 23:50:15 Cleaning up expired media...
+2025/10/01 23:50:15 No expired media found
+2025/10/01 23:50:15 Cleaning up orphaned designs...
+2025/10/01 23:50:15 Orphaned designs cleanup not yet implemented (cutoff date: 2025-09-24 23:50:15.023203 +0100 BST)
+2025/10/01 23:50:15 Cleaning up old download logs...
+2025/10/01 23:50:15 Old download logs cleanup not yet implemented (cutoff date: 2025-07-03 23:50:15.024259 +0100 BST)
+2025/10/01 23:50:15 Cleaning up storage objects...
+2025/10/01 23:50:15 Failed to cleanup temp files: failed to iterate objects: storage: bucket doesn't exist
+2025/10/01 23:50:15 Failed to cleanup old media files: failed to iterate objects: storage: bucket doesn't exist
+2025/10/01 23:50:15 Failed to cleanup old card files: failed to iterate objects: storage: bucket doesn't exist
+2025/10/01 23:50:15 Lifecycle cleanup completed
+[GIN] 2025/10/01 - 23:50:15 | 200 |    1.098708ms |             ::1 | GET      "/health"
+[GIN] 2025/10/01 - 23:50:41 | 200 |    1.372417ms |             ::1 | GET      "/health"
+[GIN] 2025/10/02 - 00:09:30 | 200 |      43.291µs |             ::1 | GET      "/health"
+2025/10/02 00:37:56 Shutting down server...
+2025/10/02 00:37:56 Server exited

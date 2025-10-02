@@ -152,7 +152,7 @@ docker-compose up --build
 
 # Access the application
 # Frontend: http://localhost:3000
-# Backend: http://localhost:8080
+# Backend: http://localhost:8081
 ```
 
 ## ✨ Features
@@ -240,7 +240,7 @@ GCS_BUCKET_NAME=love-notes-media
 GCS_BUCKET_REGION=us-central1
 
 # Application Configuration  
-PORT=8080
+PORT=8081
 ENVIRONMENT=development
 JWT_SECRET=your-super-secret-jwt-key
 
@@ -254,7 +254,7 @@ AUTO_CLEANUP_ENABLED=true
 CLEANUP_INTERVAL=24  # hours
 
 # Frontend Configuration
-VITE_API_BASE_URL=http://localhost:8080
+VITE_API_BASE_URL=http://localhost:8081
 ```
 
 ### Google Cloud Permissions
@@ -385,7 +385,7 @@ go run main.go --debug
 
 ```bash
 # Check backend health
-curl http://localhost:8080/health
+curl http://localhost:8081/health
 
 # Check frontend build
 curl http://localhost:3000/health
@@ -432,4 +432,3 @@ This project is licensed under the MIT License - see the LICENSE file for detail
 ---
 
 **Made with ❤️ for creating beautiful moments**
-

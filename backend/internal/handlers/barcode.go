@@ -191,19 +191,18 @@ func (h *BarcodeHandler) DisplayQRCode(c *gin.Context) {
 		return
 	}
 
-	// Get barcode from database
-	barcode, err := h.service.GetBarcodeByCode(c.Request.Context(), code)
-	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{
-			"error": "Barcode not found",
-		})
-		return
-	}
+    // Validate barcode exists
+    if _, err := h.service.GetBarcodeByCode(c.Request.Context(), code); err != nil {
+        c.JSON(http.StatusNotFound, gin.H{
+            "error": "Barcode not found",
+        })
+        return
+    }
 
 	// Return HTML page with QR code
 	frontendBase := h.service.FrontendBaseURL()
 
-	html := fmt.Sprintf(`
+    html := fmt.Sprintf(`
 <!DOCTYPE html>
 <html>
 <head>
@@ -255,7 +254,7 @@ func (h *BarcodeHandler) DisplayQRCode(c *gin.Context) {
         <h1>🎁 Love Notes QR Code</h1>
         
         <div class="qr-container">
-            <img src="%s" alt="QR Code" style="max-width: 300px;">
+            <img src="/api/barcode/qr/%s" alt="QR Code" style="max-width: 300px;">
         </div>
         
         <div class="barcode-info">
@@ -273,7 +272,7 @@ func (h *BarcodeHandler) DisplayQRCode(c *gin.Context) {
         </div>
     </div>
 </body>
-</html>`, code, barcode.QRCode, code, frontendBase)
+</html>`, code, code, code, frontendBase)
 
 	c.Header("Content-Type", "text/html")
 	c.String(http.StatusOK, html)

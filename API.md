@@ -6,7 +6,7 @@ The Love Notes API provides endpoints for creating, designing, minting, and view
 
 ## Base URL
 
-- Development: `http://localhost:8080`
+- Development: `http://localhost:8081`
 - Production: `https://api.love-notes.app`
 
 ## Authentication
@@ -511,6 +511,5 @@ For API support and questions:
 - Email: api-support@love-notes.app
 - Documentation: https://docs.love-notes.app
 - GitHub Issues: https://github.com/love-notes/api/issues
-
 
 
