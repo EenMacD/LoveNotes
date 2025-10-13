@@ -120,7 +120,7 @@
 import { ref, onMounted, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '@/stores'
-import { mintAPI } from '@/utils/api'
+import { cardAPI } from '@/utils/api'
 import {
   CheckCircleIcon,
   QrCodeIcon,
@@ -176,8 +176,9 @@ onMounted(async () => {
 
 const loadMintData = async () => {
   try {
-    const response = await mintAPI.getPreview(props.barcode)
-    mintData.value = response
+    const response = await cardAPI.get(props.barcode)
+    // Keep a consistent shape for any future UI use
+    mintData.value = response?.card || null
   } catch (error) {
     console.error('Failed to load mint data:', error)
   }
@@ -244,7 +245,6 @@ const showToastMessage = (message) => {
   }, 3000)
 }
 </script>
-
 
 
 

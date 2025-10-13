@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"time"
 
@@ -39,9 +40,14 @@ func (s *CardService) GetCard(ctx context.Context, barcodeID string) (*models.Ca
 		return nil, fmt.Errorf("card has expired")
 	}
 
-    // Generate fresh signed URL if possible; otherwise keep existing URL (e.g., data URL in dev)
+    // Generate fresh signed URL if possible; otherwise try inline fallback
     if url, err := s.storage.GenerateSignedURL(ctx, card.BucketPath, 24*time.Hour); err == nil && url != "" {
         card.PreviewURL = url
+    } else {
+        // Fallback: attempt to read bytes and return data URL (dev safety)
+        if data, derr := s.storage.DownloadObject(ctx, card.BucketPath); derr == nil && len(data) > 0 {
+            card.PreviewURL = "data:image/png;base64," + base64.StdEncoding.EncodeToString(data)
+        }
     }
 
 	return card, nil
@@ -65,11 +71,14 @@ func (s *CardService) DownloadCard(ctx context.Context, barcodeID, clientIP, use
 		}
 	}
 
-    // Generate download URL (signed URL valid for 1 hour). In dev, fall back to stored preview URL (e.g., data URL)
+    // Generate download URL (signed URL). If it fails, try inline data URL fallback
     downloadURL, err := s.storage.GenerateSignedURL(ctx, card.BucketPath, time.Hour)
     if err != nil || downloadURL == "" {
-        // Fallback for development without GCS
-        if card.PreviewURL != "" {
+        // Try to read object bytes and return data URL
+        if data, derr := s.storage.DownloadObject(ctx, card.BucketPath); derr == nil && len(data) > 0 {
+            downloadURL = "data:image/png;base64," + base64.StdEncoding.EncodeToString(data)
+        } else if card.PreviewURL != "" {
+            // Last resort: use whatever preview URL we have
             downloadURL = card.PreviewURL
         } else {
             return nil, fmt.Errorf("failed to generate download URL: %w", err)
@@ -304,5 +313,4 @@ func (s *CardService) PreviewCard(ctx context.Context, barcodeID string) (map[st
 		"is_expired":     card.IsExpired(),
 	}, nil
 }
-
 

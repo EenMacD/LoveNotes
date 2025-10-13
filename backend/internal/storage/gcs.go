@@ -1,14 +1,15 @@
 package storage
 
 import (
-	"context"
-	"fmt"
-	"io"
-	"mime/multipart"
-	"os"
-	"path/filepath"
-	"strings"
-	"time"
+    "context"
+    "fmt"
+    "io"
+    "mime/multipart"
+    "os"
+    "path/filepath"
+    "strings"
+    "time"
+    "net/url"
 
 	"cloud.google.com/go/storage"
 	"google.golang.org/api/iterator"
@@ -97,18 +98,30 @@ func (gcs *GCSClient) UploadFile(ctx context.Context, file multipart.File, heade
 
 // GenerateSignedURL generates a signed URL for accessing an object
 func (gcs *GCSClient) GenerateSignedURL(ctx context.Context, objectPath string, expiration time.Duration) (string, error) {
-	opts := &storage.SignedURLOptions{
-		Scheme:  storage.SigningSchemeV4,
-		Method:  "GET",
-		Expires: time.Now().Add(expiration),
-	}
+    // When running with the storage emulator, build a direct download URL.
+    // Prefer a LAN-accessible host if provided so mobile devices can fetch images.
+    if emulatorHost := os.Getenv("STORAGE_EMULATOR_HOST"); emulatorHost != "" {
+        publicBase := strings.TrimRight(os.Getenv("STORAGE_EMULATOR_PUBLIC_HOST"), "/")
+        if publicBase == "" {
+            publicBase = strings.TrimRight(emulatorHost, "/")
+        }
+        bucket := url.PathEscape(gcs.bucketName)
+        object := url.PathEscape(objectPath)
+        return fmt.Sprintf("%s/download/storage/v1/b/%s/o/%s?alt=media", publicBase, bucket, object), nil
+    }
 
-	url, err := gcs.client.Bucket(gcs.bucketName).SignedURL(objectPath, opts)
-	if err != nil {
-		return "", fmt.Errorf("failed to generate signed URL: %w", err)
-	}
+    opts := &storage.SignedURLOptions{
+        Scheme:  storage.SigningSchemeV4,
+        Method:  "GET",
+        Expires: time.Now().Add(expiration),
+    }
 
-	return url, nil
+    url, err := gcs.client.Bucket(gcs.bucketName).SignedURL(objectPath, opts)
+    if err != nil {
+        return "", fmt.Errorf("failed to generate signed URL: %w", err)
+    }
+
+    return url, nil
 }
 
 // DeleteObject deletes an object from Google Cloud Storage
@@ -259,15 +272,20 @@ func (gcs *GCSClient) CopyObject(ctx context.Context, srcPath, destPath string) 
 
 // MakeObjectPublic makes an object publicly accessible
 func (gcs *GCSClient) MakeObjectPublic(ctx context.Context, objectPath string) error {
-	obj := gcs.client.Bucket(gcs.bucketName).Object(objectPath)
-	acl := obj.ACL()
+    // The fake GCS emulator does not implement ACLs. When running against an emulator,
+    // treat this as a no-op so development flows don't fail.
+    if os.Getenv("STORAGE_EMULATOR_HOST") != "" {
+        return nil
+    }
+    obj := gcs.client.Bucket(gcs.bucketName).Object(objectPath)
+    acl := obj.ACL()
 
-	err := acl.Set(ctx, storage.AllUsers, storage.RoleReader)
-	if err != nil {
-		return fmt.Errorf("failed to make object public: %w", err)
-	}
+    err := acl.Set(ctx, storage.AllUsers, storage.RoleReader)
+    if err != nil {
+        return fmt.Errorf("failed to make object public: %w", err)
+    }
 
-	return nil
+    return nil
 }
 
 // Helper methods

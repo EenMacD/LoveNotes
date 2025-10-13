@@ -5,6 +5,7 @@ import CardDesigner from '@/views/CardDesigner.vue'
 import CardViewer from '@/views/CardViewer.vue'
 import MintSuccess from '@/views/MintSuccess.vue'
 import MintPreview from '@/views/MintPreview.vue'
+import { barcodeAPI } from '@/utils/api'
 
 const routes = [
   {
@@ -27,7 +28,16 @@ const routes = [
     path: '/design/:barcode',
     name: 'CardDesigner',
     component: CardDesigner,
-    props: true
+    props: true,
+    beforeEnter: async (to, _from, next) => {
+      try {
+        const res = await barcodeAPI.validate(to.params.barcode)
+        if (res?.minted) {
+          return next(`/view/${to.params.barcode}`)
+        }
+      } catch (_) {/* ignore and allow */}
+      return next()
+    }
   },
   {
     path: '/view/:barcode',
@@ -53,6 +63,5 @@ const router = createRouter({
 })
 
 export default router
-
 
 

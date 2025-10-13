@@ -25,11 +25,12 @@ curl -X POST 'http://localhost:8081/api/barcode/generate-with-qr' -H 'Content-Ty
 
    ipconfig getifaddr en0  # or en1/wifi
 
-2) Ensure backend QR points to your LAN frontend:
+2) Ensure backend QR and images point to your LAN:
 
 - Edit env.local (root) and set:
-  - FRONTEND_BASE_URL=http://<LAN_IP>:3000
+  - FRONTEND_BASE_URL=http://<LAN_IP>:3000  # QR opens your LAN URL
   - PORT=8081
+  - STORAGE_EMULATOR_PUBLIC_HOST=http://<LAN_IP>:4443  # Preview/download images load on phone
 - Restart the backend after changes (`go run main.go`).
 
 3) Frontend API calls in dev use Vite proxy automatically:

@@ -87,8 +87,7 @@ export const mediaAPI = {
 }
 
 export const mintAPI = {
-  mint: (designId) => api.post(`/mint/${designId}`),
-  getPreview: (designId) => api.get(`/mint/preview/${designId}`)
+  mint: (designId, data = {}) => api.post(`/mint/${designId}`, data)
 }
 
 export const cardAPI = {

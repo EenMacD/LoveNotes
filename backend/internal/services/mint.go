@@ -1,26 +1,28 @@
 package services
 
 import (
-	"bytes"
-	"context"
-	"encoding/json"
-	"fmt"
-	"image"
-	"image/png"
-	"encoding/base64"
-	"time"
+    "bytes"
+    "context"
+    "encoding/json"
+    "fmt"
+    "image"
+    "image/png"
+    "encoding/base64"
+    "time"
 
-	"love-notes-backend/internal/database"
-	"love-notes-backend/internal/models"
-	"love-notes-backend/internal/storage"
+    "love-notes-backend/internal/database"
+    "love-notes-backend/internal/models"
+    "love-notes-backend/internal/storage"
 
-	"github.com/google/uuid"
+    "github.com/google/uuid"
+    "image/color"
+    "strings"
 )
 
 // MintService handles card minting operations
 type MintService struct {
-	db      *database.FirestoreDB
-	storage *storage.GCSClient
+    db      *database.FirestoreDB
+    storage *storage.GCSClient
 }
 
 // NewMintService creates a new mint service
@@ -32,12 +34,13 @@ func NewMintService(db *database.FirestoreDB, storage *storage.GCSClient) *MintS
 }
 
 // MintCard creates a final card from a design
-func (s *MintService) MintCard(ctx context.Context, designID string) (*models.Card, error) {
-	// Get the design
-	design, err := s.db.GetDesign(ctx, designID)
-	if err != nil {
-		return nil, fmt.Errorf("design not found: %w", err)
-	}
+// MintCardWithPreview creates a final card from a design, optionally using a client-rendered PNG (data URL)
+func (s *MintService) MintCardWithPreview(ctx context.Context, designID string, clientPreview string) (*models.Card, error) {
+    // Get the design
+    design, err := s.db.GetDesign(ctx, designID)
+    if err != nil {
+        return nil, fmt.Errorf("design not found: %w", err)
+    }
 
 	// Check if design is already minted
 	if design.Metadata.Minted {
@@ -55,26 +58,66 @@ func (s *MintService) MintCard(ctx context.Context, designID string) (*models.Ca
 		return nil, fmt.Errorf("barcode not found: %w", err)
 	}
 
-	// Generate card preview
-	previewURL, err := s.generateCardPreview(ctx, design)
-	if err != nil {
-		return nil, fmt.Errorf("failed to generate preview: %w", err)
-	}
+    // Determine preview URL: prefer provided client preview if available
+    var previewURL string
+    objectPath := s.getCardBucketPath(design.BarcodeID)
+    uploaded := false
+    if clientPreview != "" {
+        // Accept data URL (data:image/png;base64,...) or raw base64
+        data := clientPreview
+        if strings.HasPrefix(data, "data:image/") {
+            if comma := strings.Index(data, ","); comma != -1 {
+                data = data[comma+1:]
+            }
+        }
+        // Decode base64
+        if decoded, decErr := base64.StdEncoding.DecodeString(data); decErr == nil {
+            // Try upload
+            if upErr := s.storage.UploadFromBytes(ctx, decoded, objectPath, "image/png"); upErr == nil {
+                uploaded = true
+                if url, signErr := s.storage.GenerateSignedURL(ctx, objectPath, 24*time.Hour); signErr == nil && url != "" {
+                    previewURL = url
+                } else {
+                    // Fallback to inline
+                    previewURL = "data:image/png;base64," + data
+                }
+            } else {
+                // Upload failed; fallback to inline
+                previewURL = "data:image/png;base64," + data
+            }
+        }
+    }
+    if previewURL == "" {
+        // Generate server-side preview as a fallback
+        var genErr error
+        previewURL, genErr = s.generateCardPreview(ctx, design)
+        if genErr != nil {
+            return nil, fmt.Errorf("failed to generate preview: %w", genErr)
+        }
+        // If we returned a data URL, upload may have failed; check if object exists
+        if strings.HasPrefix(previewURL, "data:") {
+            if exists, _ := s.storage.ObjectExists(ctx, objectPath); exists {
+                uploaded = true
+            }
+        } else {
+            uploaded = true
+        }
+    }
 
 	// Create card record
-	card := &models.Card{
-		ID:            uuid.New().String(),
-		BarcodeID:     design.BarcodeID,
-		DesignID:      designID,
-		PreviewURL:    previewURL,
-		DownloadURL:   previewURL, // Same as preview for now
-		BucketPath:    s.getCardBucketPath(design.BarcodeID),
-		Dimensions:    design.Dimensions,
-		DownloadCount: 0,
-		MaxDownloads:  1, // Default to 1 download
-		CreatedAt:     time.Now(),
-		ExpiresAt:     time.Now().AddDate(0, 0, 30), // 30 days from now
-	}
+    card := &models.Card{
+        ID:            uuid.New().String(),
+        BarcodeID:     design.BarcodeID,
+        DesignID:      designID,
+        PreviewURL:    previewURL,
+        DownloadURL:   previewURL, // Same as preview for now
+        BucketPath:    objectPath,
+        Dimensions:    design.Dimensions,
+        DownloadCount: 0,
+        MaxDownloads:  1, // Default to 1 download
+        CreatedAt:     time.Now(),
+        ExpiresAt:     time.Now().AddDate(0, 0, 30), // 30 days from now
+    }
 
 	// Save card to database
 	if err := s.db.CreateCard(ctx, card); err != nil {
@@ -88,15 +131,27 @@ func (s *MintService) MintCard(ctx context.Context, designID string) (*models.Ca
 		return nil, fmt.Errorf("failed to mark design as minted: %w", err)
 	}
 
-	// Mark barcode as minted
-	now := time.Now()
-	barcode.IsMinted = true
-	barcode.MintedAt = &now
-	if err := s.db.UpdateBarcode(ctx, barcode); err != nil {
-		return nil, fmt.Errorf("failed to mark barcode as minted: %w", err)
-	}
+    // Mark barcode as minted
+    now := time.Now()
+    barcode.IsMinted = true
+    barcode.MintedAt = &now
+    if err := s.db.UpdateBarcode(ctx, barcode); err != nil {
+        return nil, fmt.Errorf("failed to mark barcode as minted: %w", err)
+    }
 
-	return card, nil
+    // Delete the editable design only if the artifact is stored
+    if uploaded {
+        if err := s.db.DeleteDesign(ctx, designID); err != nil {
+            // Do not fail minting if cleanup fails; log in real implementation
+        }
+    }
+
+    return card, nil
+}
+
+// Backward compatibility method
+func (s *MintService) MintCard(ctx context.Context, designID string) (*models.Card, error) {
+    return s.MintCardWithPreview(ctx, designID, "")
 }
 
 // GetPreview generates a preview of the design
@@ -192,45 +247,73 @@ func (s *MintService) generateCardPreview(ctx context.Context, design *models.De
 		return "", fmt.Errorf("failed to encode image: %w", err)
 	}
 
-	objectPath := s.getCardBucketPath(design.BarcodeID)
-	if err := s.storage.UploadFromBytes(ctx, buf.Bytes(), objectPath, "image/png"); err != nil {
-		// Fallback: return a data URL when storage is unavailable
-		encoded := base64.StdEncoding.EncodeToString(buf.Bytes())
-		return "data:image/png;base64," + encoded, nil
-	}
+    objectPath := s.getCardBucketPath(design.BarcodeID)
+    if err := s.storage.UploadFromBytes(ctx, buf.Bytes(), objectPath, "image/png"); err != nil {
+        // Fallback: return a data URL when storage is unavailable
+        encoded := base64.StdEncoding.EncodeToString(buf.Bytes())
+        return "data:image/png;base64," + encoded, nil
+    }
 
-	// Make object public or provide signed URL
-	if err := s.storage.MakeObjectPublic(ctx, objectPath); err != nil {
-		signedURL, urlErr := s.storage.GenerateSignedURL(ctx, objectPath, 24*time.Hour)
-		if urlErr != nil {
-			return "", fmt.Errorf("failed to make object accessible: %w", err)
-		}
-		return signedURL, nil
-	}
+    // Prefer a signed URL when possible; otherwise fall back to data URL
+    if url, err := s.storage.GenerateSignedURL(ctx, objectPath, 24*time.Hour); err == nil && url != "" {
+        return url, nil
+    }
 
-	// Return public URL
-	return fmt.Sprintf("https://storage.googleapis.com/%s/%s", "love-notes-media", objectPath), nil
+    // Final fallback: inline data URL to keep previews working in development
+    encoded := base64.StdEncoding.EncodeToString(buf.Bytes())
+    return "data:image/png;base64," + encoded, nil
 }
 
 // createSimplePreview creates a simple preview image
 func (s *MintService) createSimplePreview(design *models.Design) image.Image {
-	// Create a simple colored rectangle as preview
-	// In production, this would render the actual design using a graphics library
-	
-	width := design.Dimensions.Width
-	height := design.Dimensions.Height
-	
-	// Create RGBA image
-	img := image.NewRGBA(image.Rect(0, 0, width, height))
-	
-	// Fill with background color (simple white for now)
-	for y := 0; y < height; y++ {
-		for x := 0; x < width; x++ {
-			img.Set(x, y, image.White)
-		}
-	}
-	
-	return img
+    // Minimal preview: fill background based on design to avoid a "blank" image
+    width := design.Dimensions.Width
+    height := design.Dimensions.Height
+    if width <= 0 { width = 400 }
+    if height <= 0 { height = 600 }
+
+    img := image.NewRGBA(image.Rect(0, 0, width, height))
+
+    // Determine background color
+    var bg color.Color = image.White
+    if strings.EqualFold(design.Background.Type, "color") && design.Background.Value != "" {
+        if c, ok := parseHexColor(design.Background.Value); ok {
+            bg = c
+        }
+    }
+
+    // Fill background
+    for y := 0; y < height; y++ {
+        for x := 0; x < width; x++ {
+            img.Set(x, y, bg)
+        }
+    }
+
+    return img
+}
+
+// parseHexColor parses #RRGGBB or #RGB into a color.NRGBA
+func parseHexColor(s string) (color.NRGBA, bool) {
+    s = strings.TrimSpace(s)
+    if strings.HasPrefix(s, "#") {
+        s = s[1:]
+    }
+    var r, g, b uint8
+    switch len(s) {
+    case 6:
+        var rv, gv, bv uint64
+        _, err := fmt.Sscanf(s, "%02x%02x%02x", &rv, &gv, &bv)
+        if err != nil { return color.NRGBA{}, false }
+        r, g, b = uint8(rv), uint8(gv), uint8(bv)
+    case 3:
+        var r1, g1, b1 uint64
+        _, err := fmt.Sscanf(s, "%1x%1x%1x", &r1, &g1, &b1)
+        if err != nil { return color.NRGBA{}, false }
+        r, g, b = uint8(r1*17), uint8(g1*17), uint8(b1*17)
+    default:
+        return color.NRGBA{}, false
+    }
+    return color.NRGBA{R: r, G: g, B: b, A: 255}, true
 }
 
 // getCardBucketPath generates the storage path for a card
@@ -326,5 +409,3 @@ func (s *MintService) GetMintStats(ctx context.Context) (map[string]interface{},
 		"total_downloads": stats.TotalDownloads,
 	}, nil
 }
-
-

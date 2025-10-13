@@ -10,7 +10,7 @@ import (
 
 // MintHandler handles minting-related HTTP requests
 type MintHandler struct {
-	service *services.MintService
+    service *services.MintService
 }
 
 // NewMintHandler creates a new mint handler
@@ -21,21 +21,28 @@ func NewMintHandler(service *services.MintService) *MintHandler {
 // MintCard mints a card from a design
 // POST /api/mint/:designId
 func (h *MintHandler) MintCard(c *gin.Context) {
-	designID := c.Param("designId")
-	if designID == "" {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"error": "Design ID is required",
-		})
-		return
-	}
+    designID := c.Param("designId")
+    if designID == "" {
+        c.JSON(http.StatusBadRequest, gin.H{
+            "error": "Design ID is required",
+        })
+        return
+    }
 
-	card, err := h.service.MintCard(c.Request.Context(), designID)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"error": err.Error(),
-		})
-		return
-	}
+    // Optional client-provided preview (data URL)
+    var request struct {
+        ClientPreview string `json:"client_preview"`
+    }
+    // Ignore bind error if body is empty or invalid JSON; preview is optional
+    _ = c.ShouldBindJSON(&request)
+
+    card, err := h.service.MintCardWithPreview(c.Request.Context(), designID, request.ClientPreview)
+    if err != nil {
+        c.JSON(http.StatusBadRequest, gin.H{
+            "error": err.Error(),
+        })
+        return
+    }
 
 	c.JSON(http.StatusCreated, gin.H{
 		"card_id":     card.ID,
@@ -171,7 +178,6 @@ func (h *MintHandler) ValidateDesignForMinting(c *gin.Context) {
 		"message": "Design is ready for minting",
 	})
 }
-
 
 
 

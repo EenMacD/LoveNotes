@@ -55,18 +55,26 @@ func (h *DesignHandler) GetDesign(c *gin.Context) {
 		return
 	}
 
-	// Try to get by design ID first
-	design, err := h.service.GetDesign(c.Request.Context(), id)
-	if err != nil {
-		// If not found by ID, try to get by barcode ID
-		design, err = h.service.GetDesignByBarcodeID(c.Request.Context(), id)
-		if err != nil {
-			c.JSON(http.StatusNotFound, gin.H{
-				"error": "Design not found",
-			})
-			return
-		}
-	}
+    // Try to get by design ID first
+    design, err := h.service.GetDesign(c.Request.Context(), id)
+    if err != nil {
+        // If not found by ID, try to get by barcode ID
+        design, err = h.service.GetDesignByBarcodeID(c.Request.Context(), id)
+        if err != nil {
+            c.JSON(http.StatusNotFound, gin.H{
+                "error": "Design not found",
+            })
+            return
+        }
+    }
+
+    // If the design is already minted, do not expose it
+    if design.Metadata.Minted {
+        c.JSON(http.StatusNotFound, gin.H{
+            "error": "Design not found",
+        })
+        return
+    }
 
 	c.JSON(http.StatusOK, gin.H{
 		"design": design,
@@ -281,7 +289,6 @@ func (h *DesignHandler) CloneDesign(c *gin.Context) {
 		"message":   "Design cloned successfully",
 	})
 }
-
 
 
 

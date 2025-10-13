@@ -131,7 +131,7 @@
 import { ref, onMounted, onUnmounted, watch, computed, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAppStore, useDesignStore } from '@/stores'
-import { designAPI, mediaAPI } from '@/utils/api'
+import { designAPI, mediaAPI, barcodeAPI } from '@/utils/api'
 import { fabric } from 'fabric'
 import {
   ArrowLeftIcon,
@@ -335,24 +335,58 @@ const handleObjectModified = () => {
 const updateDesignData = () => {
   if (!canvas) return
 
-  const objects = []
-  canvas.getObjects().forEach(obj => {
-    if (obj && ['text', 'i-text'].includes(obj.type)) {
-      const textValue = (obj.text || '').trim()
-      if (!textValue) {
-        canvas.remove(obj)
-        return
-      }
+  const normalize = (obj) => {
+    const type = obj.type === 'i-text' ? 'i-text' : obj.type
+    const id = obj.id || String(Date.now())
+    const position = { x: Math.round(obj.left || 0), y: Math.round(obj.top || 0) }
+
+    // Compute size in design units (account for scaling)
+    const scaledW = Math.round((obj.getScaledWidth?.() || obj.width || 0))
+    const scaledH = Math.round((obj.getScaledHeight?.() || obj.height || 0))
+    const size = type === 'circle'
+      ? {
+          width: Math.round((obj.radius || 0) * 2 * (obj.scaleX || 1)),
+          height: Math.round((obj.radius || 0) * 2 * (obj.scaleY || 1))
+        }
+      : { width: scaledW, height: scaledH }
+
+    const style = {}
+    if (obj.fill) style.fill = obj.fill
+    if (obj.stroke) style.stroke = obj.stroke
+    if (obj.strokeWidth != null) style.strokeWidth = obj.strokeWidth
+    if (type === 'text' || type === 'i-text') {
+      if (obj.fontFamily) style.fontFamily = obj.fontFamily
+      if (obj.fontSize != null) style.fontSize = obj.fontSize
+      if (obj.fontWeight) style.fontWeight = obj.fontWeight
+      if (obj.textAlign) style.textAlign = obj.textAlign
     }
-    objects.push({
-      id: obj.id,
-      type: obj.type,
-      ...obj.toObject()
-    })
+
+    const content = {}
+    if (type === 'text' || type === 'i-text') {
+      const text = (obj.text || '').trim()
+      if (!text) return null
+      content.text = text
+    } else if (type === 'image') {
+      const src = obj.getSrc?.() || obj.src || obj._originalElement?.src
+      if (!src) return null
+      content.src = src
+    }
+
+    return { id, type, position, size, style, content, visible: obj.visible !== false }
+  }
+
+  const elements = []
+  canvas.getObjects().forEach((obj) => {
+    const el = normalize(obj)
+    if (el) elements.push(el)
+    else if (obj && ['text', 'i-text'].includes(obj.type)) {
+      // drop empty text objects from canvas too
+      canvas.remove(obj)
+    }
   })
 
   designStore.updateDesign({
-    elements: objects,
+    elements,
     background: currentBackground.value
   })
 }
@@ -727,6 +761,14 @@ const installDeleteControl = () => {
 const loadDesign = async () => {
   try {
     appStore.setLoading(true)
+    // If barcode is already minted, redirect to viewer immediately
+    try {
+      const v = await barcodeAPI.validate(props.barcode)
+      if (v?.minted) {
+        router.push(`/view/${props.barcode}`)
+        return
+      }
+    } catch (_) { /* ignore validation errors here */ }
     // Try to load existing design by ID or barcode (backend handles both)
     const response = await designAPI.get(props.barcode)
     if (response?.design) {
@@ -763,6 +805,11 @@ const createNewDesign = async () => {
       }
     })
   } catch (error) {
+    const msg = (error && error.message) ? String(error.message).toLowerCase() : ''
+    if (msg.includes('already minted') || msg.includes('minted')) {
+      router.push(`/view/${props.barcode}`)
+      return
+    }
     console.error('Failed to create design:', error)
     appStore.setError('Failed to create design')
   }
@@ -811,54 +858,97 @@ const renderDesignOnCanvas = async (design) => {
   
   for (const element of design.elements || []) {
     let fabricObject = null
-    
+
     switch (element.type) {
-      // case 'text':
-      // case 'i-text':
-      //   fabricObject = new fabric.IText(element.text || 'Sample Text', {
-      //     ...element,
-      //     padding: 0,
-      //     strokeUniform: true,
-      //     objectCaching: false,
-      //     id: element.id
-      //   })
-      //   break
-      case 'image':
-        // Load image from URL
+      case 'text':
+      case 'i-text': {
+        const txt = element.content?.text || ''
+        if (!txt) { continue }
+        fabricObject = new fabric.IText(txt, {
+          id: element.id,
+          left: element.position?.x ?? 50,
+          top: element.position?.y ?? 50,
+          originX: 'left',
+          originY: 'top',
+          fill: element.style?.fill,
+          fontFamily: element.style?.fontFamily,
+          fontSize: element.style?.fontSize,
+          fontWeight: element.style?.fontWeight,
+          textAlign: element.style?.textAlign,
+          stroke: element.style?.stroke,
+          strokeWidth: element.style?.strokeWidth,
+          padding: 0,
+          strokeUniform: true,
+          objectCaching: false,
+        })
+        break
+      }
+      case 'image': {
+        const src = element.content?.src || element.src
+        if (!src) { continue }
         try {
-          fabricObject = await loadFabricImage(element.src, {
-            ...element,
+          const img = await loadFabricImage(src, {
+            id: element.id,
             padding: 0,
             strokeUniform: true,
             objectCaching: false,
           })
+          // Position and scale to match stored size
+          img.set({
+            left: element.position?.x ?? img.left,
+            top: element.position?.y ?? img.top,
+            originX: 'left',
+            originY: 'top'
+          })
+          if (element.size?.width && element.size?.height && img.width && img.height) {
+            img.set({
+              scaleX: element.size.width / img.width,
+              scaleY: element.size.height / img.height,
+            })
+          }
+          fabricObject = img
         } catch (error) {
           console.error('Failed to load image:', error)
           continue
         }
         break
-      case 'rect':
+      }
+      case 'rect': {
         fabricObject = new fabric.Rect({
-          ...element,
+          id: element.id,
+          left: element.position?.x ?? 50,
+          top: element.position?.y ?? 50,
+          width: element.size?.width ?? 100,
+          height: element.size?.height ?? 100,
+          fill: element.style?.fill,
+          stroke: element.style?.stroke,
+          strokeWidth: element.style?.strokeWidth,
           padding: 0,
           strokeUniform: true,
           objectCaching: false,
-          id: element.id
         })
         break
-      case 'circle':
+      }
+      case 'circle': {
+        const diameter = Math.min(element.size?.width ?? 100, element.size?.height ?? 100)
         fabricObject = new fabric.Circle({
-          ...element,
+          id: element.id,
+          left: element.position?.x ?? 50,
+          top: element.position?.y ?? 50,
+          radius: diameter / 2,
+          fill: element.style?.fill,
+          stroke: element.style?.stroke,
+          strokeWidth: element.style?.strokeWidth,
           padding: 0,
           strokeUniform: true,
           objectCaching: false,
-          id: element.id
         })
         break
+      }
       default:
         continue
     }
-    
+
     if (fabricObject) {
       canvas.add(fabricObject)
       fabricObject.setCoords()
@@ -955,6 +1045,7 @@ const handlePreview = async () => {
             const blob = await (await fetch(dataUrl)).blob()
             const url = URL.createObjectURL(blob)
             appStore.setPreviewDataUrl(url)
+            appStore.setPreviewInlineDataUrl(dataUrl)
           } else {
             throw new Error('Empty data URL')
           }
@@ -980,6 +1071,7 @@ const handlePreview = async () => {
         off.dispose()
         const url = URL.createObjectURL(blob)
         appStore.setPreviewDataUrl(url)
+        appStore.setPreviewInlineDataUrl(dataUrl)
       } catch (e2) {
         console.error('Offscreen export also failed', e2)
       }

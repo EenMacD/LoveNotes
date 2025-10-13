@@ -86,17 +86,18 @@ type Media struct {
 
 // Card represents a minted card
 type Card struct {
-	ID            string     `firestore:"id" json:"id"`
-	BarcodeID     string     `firestore:"barcode_id" json:"barcode_id"`
-	DesignID      string     `firestore:"design_id" json:"design_id"`
-	PreviewURL    string     `firestore:"preview_url" json:"preview_url"`
-	DownloadURL   string     `firestore:"download_url" json:"download_url"`
-	BucketPath    string     `firestore:"bucket_path" json:"bucket_path"`
-	Dimensions    Dimensions `firestore:"dimensions" json:"dimensions"`
-	DownloadCount int        `firestore:"download_count" json:"download_count"`
-	MaxDownloads  int        `firestore:"max_downloads" json:"max_downloads"`
-	CreatedAt     time.Time  `firestore:"created_at" json:"created_at"`
-	ExpiresAt     time.Time  `firestore:"expires_at" json:"expires_at"`
+    ID            string     `firestore:"id" json:"id"`
+    BarcodeID     string     `firestore:"barcode_id" json:"barcode_id"`
+    DesignID      string     `firestore:"design_id" json:"design_id"`
+    // Ephemeral URLs are generated at read time; do not store in Firestore
+    PreviewURL    string     `firestore:"-" json:"preview_url"`
+    DownloadURL   string     `firestore:"-" json:"download_url"`
+    BucketPath    string     `firestore:"bucket_path" json:"bucket_path"`
+    Dimensions    Dimensions `firestore:"dimensions" json:"dimensions"`
+    DownloadCount int        `firestore:"download_count" json:"download_count"`
+    MaxDownloads  int        `firestore:"max_downloads" json:"max_downloads"`
+    CreatedAt     time.Time  `firestore:"created_at" json:"created_at"`
+    ExpiresAt     time.Time  `firestore:"expires_at" json:"expires_at"`
 }
 
 // DownloadLog represents a download event

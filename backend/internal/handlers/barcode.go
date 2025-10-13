@@ -127,7 +127,7 @@ func (h *BarcodeHandler) GetBarcodeStats(c *gin.Context) {
 // GenerateQRCode generates a QR code directly from a barcode
 // GET /api/barcode/qr/:code
 func (h *BarcodeHandler) GenerateQRCode(c *gin.Context) {
-	code := c.Param("code")
+    code := c.Param("code")
 	if code == "" {
 		c.JSON(http.StatusBadRequest, gin.H{
 			"error": "Barcode code is required",
@@ -135,26 +135,29 @@ func (h *BarcodeHandler) GenerateQRCode(c *gin.Context) {
 		return
 	}
 
-	// Validate that the barcode exists
-	_, err := h.service.GetBarcodeByCode(c.Request.Context(), code)
-	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{
-			"error": "Barcode not found",
-		})
-		return
-	}
+    // Validate that the barcode exists
+    bc, err := h.service.GetBarcodeByCode(c.Request.Context(), code)
+    if err != nil {
+        c.JSON(http.StatusNotFound, gin.H{
+            "error": "Barcode not found",
+        })
+        return
+    }
 
-	// Create the full URL for the design page
-	designURL := h.service.DesignURL(code)
+    // Resolve target URL: viewer if minted, designer otherwise
+    targetURL := h.service.DesignURL(code)
+    if bc != nil && bc.IsMinted {
+        targetURL = h.service.FrontendBaseURL() + "/view/" + code
+    }
 
-	// Generate QR code as PNG with the full URL
-	qrCode, err := qrcode.Encode(designURL, qrcode.Medium, 256)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "Failed to generate QR code",
-		})
-		return
-	}
+    // Generate QR code as PNG with the full URL
+    qrCode, err := qrcode.Encode(targetURL, qrcode.Medium, 256)
+    if err != nil {
+        c.JSON(http.StatusInternalServerError, gin.H{
+            "error": "Failed to generate QR code",
+        })
+        return
+    }
 
 	// Set headers for PNG response
 	c.Header("Content-Type", "image/png")

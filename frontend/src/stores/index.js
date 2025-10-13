@@ -10,6 +10,7 @@ export const useAppStore = defineStore('app', () => {
   const currentDesign = ref(null)
   const isMinted = ref(false)
   const previewDataUrl = ref(null)
+  const previewDataInline = ref(null)
 
   // Getters
   const isLoading = computed(() => loading.value)
@@ -51,6 +52,8 @@ export const useAppStore = defineStore('app', () => {
     error.value = null
     loading.value = false
     previewDataUrl.value = null
+    previewDataInline.value = null
+    try { sessionStorage.removeItem('preview_inline') } catch {}
   }
 
   const setPreviewDataUrl = (dataUrl) => {
@@ -73,6 +76,18 @@ export const useAppStore = defineStore('app', () => {
     previewDataUrl.value = null
   }
 
+  const setPreviewInlineDataUrl = (dataUrl) => {
+    // Store a data:image/... base64 URL for backend mint upload
+    previewDataInline.value = typeof dataUrl === 'string' && dataUrl.startsWith('data:image')
+      ? dataUrl
+      : null
+    // Persist across reloads for a smoother preview flow
+    try {
+      if (previewDataInline.value) sessionStorage.setItem('preview_inline', previewDataInline.value)
+      else sessionStorage.removeItem('preview_inline')
+    } catch {}
+  }
+
   return {
     // State
     loading,
@@ -81,6 +96,7 @@ export const useAppStore = defineStore('app', () => {
     currentDesign,
     isMinted,
     previewDataUrl,
+    previewDataInline,
     // Getters
     isLoading,
     hasError,
@@ -94,6 +110,7 @@ export const useAppStore = defineStore('app', () => {
     setMinted,
     setPreviewDataUrl,
     clearPreviewDataUrl,
+    setPreviewInlineDataUrl,
     reset
   }
 })
@@ -261,4 +278,3 @@ export const useDesignStore = defineStore('design', () => {
     reset
   }
 })
-
